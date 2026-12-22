@@ -15,7 +15,7 @@ h2{margin-top:36px} a{color:#2457b8}
 </head>
 <body>
 <h1>n8n automation demos</h1>
-<p>Two small workflows I built and tested on a local n8n instance. By Mykyta, freelance developer, Netherlands (CET).</p>
+<p>Three small workflows I built and tested on a local n8n instance. By Mykyta, freelance developer, Netherlands (CET).</p>
 <div class="note"><b>Honest note:</b> these are demo projects, not client work. They run on my own n8n. The table step writes to a CSV file, which stands in for Google Sheets; swapping it for the Google Sheets node is a one-node change. I also build Telegram bots in Python.</div>
 
 <h2>1. Website lead to table, with auto-reply</h2>
@@ -46,6 +46,17 @@ POST /webhook/demo-lead   {"name":"A","email":"bad","message":"x"}
 {"from":"x@y.com","text":"hello no invoice here"}
 {"ok":false,"errors":["invoice number not found","amount not found"]}</pre>
 <p><a href="workflow_invoice_to_sheet.json">Workflow file (JSON, importable in n8n)</a></p>
+
+<h2>3. Daily sales report from orders</h2>
+<p>A list of the day's orders is sent to the workflow. It checks every row, adds up the total, the average order and the best category, and returns a ready-to-send text for Telegram or email. Bad rows are rejected with the row number.</p>
+<img src="report.png" alt="n8n workflow for a daily sales report">
+<pre>POST /webhook/demo-report
+{"orders":[{"category":"Haircut","amount":35},{"category":"Beard","amount":20},{"category":"Haircut","amount":35},{"category":"Colour","amount":80.5}]}
+200 {"ok":true,"report":"Daily sales report\nOrders: 4\nTotal: EUR 170.50\nAverage order: EUR 42.63\nTop category: Colour (EUR 80.50) ..."}
+
+{"orders":[{"category":"Haircut","amount":-1},{"amount":5}]}
+{"ok":false,"errors":["row 1: bad amount","row 2: no category"]}</pre>
+<p><a href="workflow_sales_report.json">Workflow file (JSON, importable in n8n)</a></p>
 
 <h2>What I can do for you</h2>
 <p>Connect forms, email, Telegram, Google Sheets and CRMs; clean and validate data; send notifications. Small fixed-price tasks from $40, bots from $60.</p>
