@@ -58,6 +58,21 @@ POST /webhook/demo-lead   {"name":"A","email":"bad","message":"x"}
 {"ok":false,"errors":["row 1: bad amount","row 2: no category"]}</pre>
 <p><a href="workflow_sales_report.json">Workflow file (JSON, importable in n8n)</a></p>
 
+<h2>4. Class enrolment after a payment</h2>
+<p>A paid enrolment (name, email, class, start date) is sent to the workflow. It checks the data, writes one row per student and class, prepares the welcome email, and calculates the dates for the 1-week and 24-hour reminders and which of 6 classrooms the student belongs to. A second instalment from the same student gets no second row and no second email.</p>
+<p><b>What is tested and what is not:</b> the data names are made up. The checking and date logic was tested as plain code with sample payments (normal, second instalment, bad data). The n8n workflow file was not run in a live n8n, and nothing was connected to real Stripe, Gmail, Google Sheets or Google Classroom. In a real project those steps are separate nodes (Stripe trigger, Google Sheets, Gmail, Google Classroom) set up with the client's own accounts.</p>
+<pre>POST /webhook/demo-enrol
+{"name":"Anna Test","email":"Anna@Example.com","class_id":"sat-10","start_date":"2027-02-06","amount_paid":50}
+{"ok":true,"duplicate":false,"saved_row":{"student":"Anna Test","class":"Saturday 10:00","reminder_1":"2027-01-30","reminder_2":"2027-02-05","classroom":"Classroom E"}, ...}
+
+same student again (second instalment):
+{"ok":true,"duplicate":true,"note":"Instalment payment: no second welcome email and no second sheet row."}
+
+{"name":"A","email":"x","class_id":"zzz","start_date":"soon","amount_paid":0}
+{"ok":false,"errors":["name too short","invalid email","unknown class_id","bad start_date (use YYYY-MM-DD)","amount_paid must be > 0"]}</pre>
+<p><a href="workflow_class_enrolment.json">Workflow file (JSON, importable in n8n, not run live)</a></p>
+
+<h2>What I can do for you</h2>
 <h2>What I can do for you</h2>
 <p>Connect forms, email, Telegram, Google Sheets and CRMs; clean and validate data; send notifications. Current prices are on <a href="https://www.fiverr.com/alkhanov_mykyta">my Fiverr profile</a>.</p>
 </body>

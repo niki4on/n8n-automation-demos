@@ -1,0 +1,280 @@
+{
+ "name": "Demo: class enrolment from payment (sheet + welcome + reminders)",
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "demo-enrol",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "id": "n1",
+   "name": "Webhook",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    0
+   ],
+   "webhookId": "demo-enrol"
+  },
+  {
+   "parameters": {
+    "jsCode": "\nconst b = $input.first().json.body || {};\nconst CLASSES = {\n  'mon-18': {name:'Monday 18:00', room:'Classroom A'},\n  'tue-19': {name:'Tuesday 19:00', room:'Classroom B'},\n  'wed-18': {name:'Wednesday 18:00', room:'Classroom C'},\n  'thu-19': {name:'Thursday 19:00', room:'Classroom D'},\n  'sat-10': {name:'Saturday 10:00', room:'Classroom E'},\n  'sun-11': {name:'Sunday 11:00', room:'Classroom F'}\n};\nconst name = String(b.name||'').trim();\nconst email = String(b.email||'').trim().toLowerCase();\nconst cls = CLASSES[String(b.class_id||'')];\nconst start = new Date(String(b.start_date||'')+'T00:00:00Z');\nconst paid = Number(b.amount_paid);\nconst errors = [];\nif (name.length < 2) errors.push('name too short');\nif (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)) errors.push('invalid email');\nif (!cls) errors.push('unknown class_id');\nif (isNaN(start.getTime())) errors.push('bad start_date (use YYYY-MM-DD)');\nif (!(paid > 0)) errors.push('amount_paid must be > 0');\n// Instalments: the same student + class pays several times but must get ONE welcome email and ONE sheet row.\nconst key = email + '|' + String(b.class_id);\nconst seen = ($getWorkflowStaticData('global').seen = $getWorkflowStaticData('global').seen || {});\nconst duplicate = !!seen[key];\nif (errors.length === 0 && !duplicate) seen[key] = new Date().toISOString();\nconst day = ms => new Date(ms).toISOString().slice(0,10);\nconst rem1 = errors.length ? '' : day(start.getTime() - 7*864e5);\nconst rem2 = errors.length ? '' : day(start.getTime() - 1*864e5);\nconst q = s => '\"' + String(s).replace(/\"/g,'\"\"') + '\"';\nconst ts = new Date().toISOString();\nreturn [{json:{valid: errors.length===0, errors, duplicate, name, email, class_name: cls&&cls.name, room: cls&&cls.room,\n  start_date: String(b.start_date||''), reminder_1_week: rem1, reminder_24h: rem2, amount_paid: paid, ts,\n  csv_line: duplicate ? '' : [ts,name,email,cls&&cls.name,String(b.start_date||''),paid,'welcome:pending','rem1:pending','rem2:pending'].map(q).join(',')+'\\n'}}];\n"
+   },
+   "id": "n2",
+   "name": "Clean and validate",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    240,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "c1",
+       "leftValue": "={{ $json.valid }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "n3",
+   "name": "Valid?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    480,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "toText",
+    "sourceProperty": "csv_line",
+    "binaryPropertyName": "data",
+    "options": {
+     "fileName": "enrolments.csv"
+    }
+   },
+   "id": "n4",
+   "name": "Make CSV line",
+   "type": "n8n-nodes-base.convertToFile",
+   "typeVersion": 1.1,
+   "position": [
+    960,
+    -200
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "write",
+    "fileName": "/root/.n8n-files/enrolments.csv",
+    "dataPropertyName": "data",
+    "options": {
+     "append": true
+    }
+   },
+   "id": "n5",
+   "name": "Append to file (stand-in for Google Sheets)",
+   "type": "n8n-nodes-base.readWriteFile",
+   "typeVersion": 1,
+   "position": [
+    1200,
+    -200
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "\nconst j = $('Clean and validate').first().json;\nif (j.duplicate) return [{json:{ok:true, duplicate:true, note:'Instalment payment: no second welcome email and no second sheet row.'}}];\nreturn [{json:{ok:true, duplicate:false,\n saved_row:{student:j.name,email:j.email,class:j.class_name,start:j.start_date,welcome:'pending',reminder_1:j.reminder_1_week,reminder_2:j.reminder_24h,classroom:j.room},\n welcome_email_draft:{to:j.email, subject:'Welcome to the '+j.class_name+' class, '+j.name.split(' ')[0],\n  body:'Hi '+j.name.split(' ')[0]+',\\n\\nThanks for your payment. Your class starts on '+j.start_date+' ('+j.class_name+').\\nYou will get reminders one week and 24 hours before the start.'},\n scheduled:[{send_on:j.reminder_1_week,type:'reminder 1 (1 week), then add to '+j.room},{send_on:j.reminder_24h,type:'reminder 2 (24 hours)'}]}}];\n"
+   },
+   "id": "n6",
+   "name": "Build reply",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1200,
+    -100
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ $json }}",
+    "options": {
+     "responseCode": 200
+    }
+   },
+   "id": "n7",
+   "name": "Respond OK",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1440,
+    -100
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ { ok:false, errors:$json.errors } }}",
+    "options": {
+     "responseCode": 422
+    }
+   },
+   "id": "n8",
+   "name": "Respond error",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    720,
+    120
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "c2",
+       "leftValue": "={{ $json.duplicate }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "n9",
+   "name": "Instalment duplicate?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    720,
+    -100
+   ]
+  }
+ ],
+ "connections": {
+  "Webhook": {
+   "main": [
+    [
+     {
+      "node": "Clean and validate",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Clean and validate": {
+   "main": [
+    [
+     {
+      "node": "Valid?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Valid?": {
+   "main": [
+    [
+     {
+      "node": "Instalment duplicate?",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Make CSV line": {
+   "main": [
+    [
+     {
+      "node": "Append to file (stand-in for Google Sheets)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Append to file (stand-in for Google Sheets)": {
+   "main": [
+    [
+     {
+      "node": "Build reply",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build reply": {
+   "main": [
+    [
+     {
+      "node": "Respond OK",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Instalment duplicate?": {
+   "main": [
+    [
+     {
+      "node": "Build reply",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Make CSV line",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ }
+}
